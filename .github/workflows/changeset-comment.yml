@@ -27,4 +27,4 @@ jobs:
 
     steps:
       - name: Post comment
-        uses: 4mbl/actions/changeset/pr-comment@a1d548d612cebf4a3da50d57bca2ac63f7883a0b # changeset-pr-comment/v26.11.0
+        uses: 4mbl/actions/changeset/pr-comment@4046b16cb849cf2146f1cebc6eb40a97470f21f2 # changeset-pr-comment/v26.11.1
