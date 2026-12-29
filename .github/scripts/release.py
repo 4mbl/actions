@@ -17,13 +17,16 @@ RELEASE_HEADING = re.compile(rf"^## v({VERSION})$", re.MULTILINE)
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("prepare")
+    prepare_command = commands.add_parser("prepare")
+    prepare_command.add_argument("--pr-body-file", type=Path)
     commands.add_parser("publish")
     args = parser.parse_args()
     changelogs = load_changelogs(os.environ.get("RELEASE_COMPONENTS", ""))
 
     if args.command == "prepare":
-        prepare(changelogs)
+        body = prepare(changelogs)
+        if body and args.pr_body_file:
+            args.pr_body_file.write_text(body, encoding="utf-8")
     else:
         publish(changelogs)
 
@@ -46,11 +49,17 @@ def prepare(changelogs):
             notes.setdefault(component, []).append(entry)
 
     release_date = datetime.now(timezone.utc).date()
+    releases = [
+        "Merge this PR to publish the component versions listed below.",
+        "# Releases",
+    ]
     for component, entries in sorted(notes.items()):
         path = changelogs[component]
         title, _, history = read_changelog(path).partition("\n")
         version = next_version(component, release_date, history)
-        release = f"## v{version}\n\n" + "\n\n".join(entries)
+        changes = "\n\n".join(entries)
+        release = f"## v{version}\n\n{changes}"
+        releases.append(f"## {component}/v{version}\n\n{changes}")
         sections = [title or f"# `{component}` changelog", release]
         if history := history.strip():
             sections.append(history)
@@ -60,6 +69,8 @@ def prepare(changelogs):
 
     for path in fragments:
         path.unlink()
+
+    return "\n\n".join(releases) + "\n"
 
 
 def publish(changelogs):

@@ -58,7 +58,8 @@ jobs:
           remote_branch=$(git ls-remote --heads origin "$ref")
           expected_head=${remote_branch%%$'\t'*}
 
-          python3 ../release-workflow/.github/scripts/release.py prepare
+          body_file=$(mktemp)
+          python3 ../release-workflow/.github/scripts/release.py prepare --pr-body-file "$body_file"
           if [[ -z $(git status --porcelain) ]]; then
             exit 0
           fi
@@ -86,10 +87,12 @@ jobs:
           else
             git push --force-with-lease="$ref:" origin "HEAD:$ref"
           fi
-          if [[ $GITHUB_EVENT_NAME == push && -z $open_pr ]]; then
+          if [[ -n $open_pr ]]; then
+            gh pr edit "$open_pr" --body-file "$body_file"
+          elif [[ $GITHUB_EVENT_NAME == push ]]; then
             gh pr create --base "$RELEASE_BRANCH" --head "$branch" \
               --title 'chore: release components' \
-              --body $'- Publish the component versions listed in the changelogs.'
+              --body-file "$body_file"
           fi
 
   publish:
