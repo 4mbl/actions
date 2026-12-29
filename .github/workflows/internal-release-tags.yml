@@ -1,4 +1,4 @@
-name: Release tags
+name: (Internal) Release tags
 
 on:
   workflow_call:
