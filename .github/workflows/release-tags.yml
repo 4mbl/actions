@@ -39,19 +39,20 @@ jobs:
 
   publish:
     if: >-
-      github.event_name == 'pull_request_target' &&
-      github.event.pull_request.base.ref == inputs.release-branch &&
-      github.event.pull_request.merged == true &&
-      github.event.pull_request.head.ref == 'automation/release' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event_name == 'push' &&
+      github.ref_name == inputs.release-branch &&
+      !github.event.created &&
+      !github.event.deleted &&
+      !github.event.forced
     permissions:
       contents: write
+      pull-requests: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
+          ref: ${{ github.sha }}
 
       - name: Tag released components
         uses: $/gha/release

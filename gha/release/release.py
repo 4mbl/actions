@@ -75,16 +75,58 @@ def prepare(changelogs):
 
 def publish(changelogs):
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
-    pr = event["pull_request"]
     branch = os.environ.get("RELEASE_BRANCH", "main")
-    if not pr["merged"] or pr["base"]["ref"] != branch:
-        raise SystemExit(f"Publishing requires a merged PR targeting {branch}.")
+    if event["ref"] != f"refs/heads/{branch}" or any(
+        event[key] for key in ("created", "deleted", "forced")
+    ):
+        raise SystemExit(f"Publishing requires an ordinary push to {branch}.")
 
-    target = pr["merge_commit_sha"]
+    target = event["after"]
     if target != output("git", "rev-parse", "HEAD").strip():
-        raise SystemExit("Checkout must match the release PR merge commit.")
+        raise SystemExit("Checkout must match the pushed commit.")
 
-    reviewed = pr["head"]["sha"]
+    repository = os.environ["GITHUB_REPOSITORY"]
+    commits = output("git", "rev-list", "--first-parent", "--reverse", f"{event['before']}..{target}")
+    for commit in commits.splitlines():
+        parent = f"{commit}^"
+        deleted = output(
+            "git", "diff", "--no-renames", "--diff-filter=D", "--name-only", "-z",
+            parent, commit, "--", str(FRAGMENTS),
+        )
+        fragments = [
+            path for path in map(Path, filter(None, deleted.split("\0")))
+            if path.parent == FRAGMENTS and path.suffix == ".md" and path.name != "README.md"
+        ]
+        if not fragments:
+            continue
+
+        reviewed = reviewed_release_head(repository, branch, commit)
+        if reviewed:
+            publish_release(changelogs, commit, reviewed, fragments)
+
+
+def reviewed_release_head(repository, branch, commit):
+    pages = json.loads(output(
+        "gh", "api", "--paginate", "--slurp",
+        f"repos/{repository}/commits/{commit}/pulls?per_page=100",
+    ))
+    for page in pages:
+        for pr in page:
+            head = pr["head"]
+            base = pr["base"]
+            if (
+                pr["merged_at"]
+                and pr["merge_commit_sha"] == commit
+                and base["ref"] == branch
+                and (base["repo"] or {}).get("full_name") == repository
+                and head["ref"] == "automation/release"
+                and (head["repo"] or {}).get("full_name") == repository
+            ):
+                return head["sha"]
+    return None
+
+
+def publish_release(changelogs, target, reviewed, fragments):
     reviewed_tree = f"{reviewed}^{{tree}}"
     available = subprocess.run(
         ["git", "rev-parse", "--verify", "--quiet", reviewed_tree],
@@ -101,16 +143,9 @@ def publish(changelogs):
         )
 
     parent = f"{target}^"
-    deleted = output(
-        "git", "diff", "--no-renames", "--diff-filter=D", "--name-only", "-z",
-        parent, target, "--", str(FRAGMENTS),
-    )
     components = set()
-    for filename in filter(None, deleted.split("\0")):
-        path = Path(filename)
-        if path.parent != FRAGMENTS or path.suffix != ".md" or path.name == "README.md":
-            continue
-        content = output("git", "show", f"{parent}:{filename}")
+    for path in fragments:
+        content = output("git", "show", f"{parent}:{path}")
         affected, _ = parse_fragment(path, content, changelogs)
         components.update(affected)
 
@@ -120,7 +155,8 @@ def publish(changelogs):
         previous = ""
         if output("git", "ls-tree", parent, "--", str(path)):
             previous = output("git", "show", f"{parent}:{path}")
-        versions = set(RELEASE_HEADING.findall(read_changelog(path)))
+        current = output("git", "show", f"{target}:{path}")
+        versions = set(RELEASE_HEADING.findall(current))
         added = versions - set(RELEASE_HEADING.findall(previous))
         if len(added) != 1:
             raise SystemExit(f"{path}: expected exactly one new version heading.")

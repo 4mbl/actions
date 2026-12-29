@@ -144,12 +144,6 @@ on:
       - main
   schedule:
     - cron: '17 0 1 * *'
-  pull_request_target:
-    types: [closed]
-    branches:
-      - main
-    paths:
-      - '.changelog-fragments/*.md'
 
 jobs:
   release:
@@ -167,7 +161,7 @@ changes to release, using those prefixes in its `Components:` line.
 The monthly schedule refreshes an open release PR when the UTC month changes.
 
 If you release from a branch other than `main`, set the `release-branch` input
-and update both branch filters. Enable **Allow GitHub Actions to create and
+and update the push branch filter. Enable **Allow GitHub Actions to create and
 approve pull requests** in the calling repository so the workflow can open the
 release PR.
 

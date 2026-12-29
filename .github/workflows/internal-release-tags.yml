@@ -6,12 +6,6 @@ on:
       - main
   schedule:
     - cron: '17 0 1 * *'
-  pull_request_target:
-    types: [closed]
-    branches:
-      - main
-    paths:
-      - '.changelog-fragments/*.md'
 
 jobs:
   release:
