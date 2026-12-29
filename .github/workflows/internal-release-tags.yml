@@ -1,4 +1,4 @@
-name: (Internal) Release
+name: (Internal) Release tags
 
 on:
   push:
