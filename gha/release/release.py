@@ -84,6 +84,22 @@ def publish(changelogs):
     if target != output("git", "rev-parse", "HEAD").strip():
         raise SystemExit("Checkout must match the release PR merge commit.")
 
+    reviewed = pr["head"]["sha"]
+    reviewed_tree = f"{reviewed}^{{tree}}"
+    available = subprocess.run(
+        ["git", "rev-parse", "--verify", "--quiet", reviewed_tree],
+        stdout=subprocess.DEVNULL,
+    )
+    if available.returncode != 0:
+        subprocess.run(["git", "fetch", "--no-tags", "--depth=1", "origin", reviewed], check=True)
+
+    if output("git", "rev-parse", f"{target}^{{tree}}") != output("git", "rev-parse", reviewed_tree):
+        raise SystemExit(
+            "The merged files differ from the reviewed release PR. "
+            "Revert the release PR on the release branch to restore its fragments, "
+            "then merge the newly generated release PR."
+        )
+
     parent = f"{target}^"
     deleted = output(
         "git", "diff", "--no-renames", "--diff-filter=D", "--name-only", "-z",
