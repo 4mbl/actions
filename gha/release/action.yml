@@ -1,0 +1,78 @@
+name: Release tags
+description: Prepare a component release PR or publish the tags approved by its merge
+
+inputs:
+  operation:
+    description: Release operation, either prepare or publish
+    required: true
+  components:
+    description: JSON object mapping component tag prefixes to changelog paths
+    required: true
+  release-branch:
+    description: Branch that receives the release PR
+    default: main
+
+runs:
+  using: composite
+  steps:
+    - name: Run release operation
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_OPERATION: ${{ inputs.operation }}
+        RELEASE_COMPONENTS: ${{ inputs.components }}
+        RELEASE_BRANCH: ${{ inputs.release-branch }}
+      run: |
+        set -euo pipefail
+        case "$RELEASE_OPERATION" in
+          publish) exec python3 "$GITHUB_ACTION_PATH/release.py" publish ;;
+          prepare) ;;
+          *) echo "Unknown release operation: $RELEASE_OPERATION" >&2; exit 1 ;;
+        esac
+
+        branch=automation/release
+        ref="refs/heads/$branch"
+        open_pr=$(gh pr list --base "$RELEASE_BRANCH" --head "$branch" --json number --jq '.[].number')
+        if [[ $GITHUB_EVENT_NAME == schedule && -z $open_pr ]]; then
+          exit 0
+        fi
+
+        remote_branch=$(git ls-remote --heads origin "$ref")
+        expected_head=${remote_branch%%$'\t'*}
+
+        body_file=$(mktemp)
+        python3 "$GITHUB_ACTION_PATH/release.py" prepare --pr-body-file "$body_file"
+        if [[ -z $(git status --porcelain) ]]; then
+          exit 0
+        fi
+
+        git config user.name 'github-actions[bot]'
+        git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+        git add --all
+        git commit -m 'chore: prepare component releases'
+
+        # Use a fresh release snapshot if the base branch advanced.
+        base=$(git ls-remote --heads origin "refs/heads/$RELEASE_BRANCH")
+        if [[ ${base%%$'\t'*} != "$(git rev-parse HEAD^)" ]]; then
+          echo "$RELEASE_BRANCH advanced during release preparation. Its push will queue a fresh run."
+          exit 0
+        fi
+
+        if [[ -n $expected_head ]]; then
+          git fetch --no-tags --depth=2 origin "$ref"
+          if [[ "$(git rev-parse FETCH_HEAD^)" == "$(git rev-parse HEAD^)" ]] \
+            && git diff --quiet FETCH_HEAD HEAD; then
+            echo "The release branch is already current."
+          else
+            git push --force-with-lease="$ref:$expected_head" origin "HEAD:$ref"
+          fi
+        else
+          git push --force-with-lease="$ref:" origin "HEAD:$ref"
+        fi
+        if [[ -n $open_pr ]]; then
+          gh pr edit "$open_pr" --body-file "$body_file"
+        elif [[ $GITHUB_EVENT_NAME == push ]]; then
+          gh pr create --base "$RELEASE_BRANCH" --head "$branch" \
+            --title 'chore: release components' \
+            --body-file "$body_file"
+        fi
