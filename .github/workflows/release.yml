@@ -1,0 +1,30 @@
+name: (Internal) Release
+
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: '17 0 1 * *'
+  pull_request_target:
+    types: [closed]
+    branches:
+      - main
+    paths:
+      - '.changelog-fragments/*.md'
+
+jobs:
+  release:
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/internal-release-tags.yml
+    with:
+      components: |
+        {
+          "changeset-comment": "changelogs/changeset-comment.md",
+          "changeset-pr-comment": "changeset/pr-comment/CHANGELOG.md",
+          "ci-bun-bun": "changelogs/ci-bun-bun.md",
+          "ci-node-pnpm": "changelogs/ci-node-pnpm.md",
+          "ci-python-uv": "changelogs/ci-python-uv.md"
+        }

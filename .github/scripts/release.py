@@ -9,15 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 
-ROOT = Path(__file__).resolve().parents[2]
 FRAGMENTS = Path(".changelog-fragments")
-CHANGELOGS = {
-    "changeset-comment": Path("changelogs/changeset-comment.md"),
-    "changeset-pr-comment": Path("changeset/pr-comment/CHANGELOG.md"),
-    "ci-bun-bun": Path("changelogs/ci-bun-bun.md"),
-    "ci-node-pnpm": Path("changelogs/ci-node-pnpm.md"),
-    "ci-python-uv": Path("changelogs/ci-python-uv.md"),
-}
 VERSION = r"[0-9]{2}\.(?:[1-9]|1[0-2])\.(?:0|[1-9][0-9]*)"
 RELEASE_HEADING = re.compile(rf"^## v({VERSION})$", re.MULTILINE)
 
@@ -28,15 +20,15 @@ def main():
     commands.add_parser("prepare")
     commands.add_parser("publish")
     args = parser.parse_args()
-    os.chdir(ROOT)
+    changelogs = load_changelogs(os.environ.get("RELEASE_COMPONENTS", ""))
 
     if args.command == "prepare":
-        prepare()
+        prepare(changelogs)
     else:
-        publish()
+        publish(changelogs)
 
 
-def prepare():
+def prepare(changelogs):
     fragments = sorted(
         path for path in FRAGMENTS.glob("*.md") if path.name != "README.md"
     )
@@ -46,7 +38,7 @@ def prepare():
 
     notes = {}
     for path in fragments:
-        components, body = parse_fragment(path, path.read_text(encoding="utf-8"))
+        components, body = parse_fragment(path, path.read_text(encoding="utf-8"), changelogs)
         first, *continuation = body.splitlines()
         indented = [f"  {line}" if line else "" for line in continuation]
         entry = "\n".join([f"- {first}", *indented])
@@ -55,7 +47,7 @@ def prepare():
 
     release_date = datetime.now(timezone.utc).date()
     for component, entries in sorted(notes.items()):
-        path = CHANGELOGS[component]
+        path = changelogs[component]
         title, _, history = read_changelog(path).partition("\n")
         version = next_version(component, release_date, history)
         release = f"## v{version}\n\n" + "\n\n".join(entries)
@@ -70,11 +62,12 @@ def prepare():
         path.unlink()
 
 
-def publish():
+def publish(changelogs):
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
     pr = event["pull_request"]
-    if not pr["merged"] or pr["base"]["ref"] != "main":
-        raise SystemExit("Publishing requires a merged PR targeting main.")
+    branch = os.environ.get("RELEASE_BRANCH", "main")
+    if not pr["merged"] or pr["base"]["ref"] != branch:
+        raise SystemExit(f"Publishing requires a merged PR targeting {branch}.")
 
     target = pr["merge_commit_sha"]
     if target != output("git", "rev-parse", "HEAD").strip():
@@ -90,12 +83,13 @@ def publish():
         path = Path(filename)
         if path.parent != FRAGMENTS or path.suffix != ".md" or path.name == "README.md":
             continue
-        affected, _ = parse_fragment(path, output("git", "show", f"{parent}:{filename}"))
+        content = output("git", "show", f"{parent}:{filename}")
+        affected, _ = parse_fragment(path, content, changelogs)
         components.update(affected)
 
     tags = []
     for component in sorted(components):
-        path = CHANGELOGS[component]
+        path = changelogs[component]
         previous = ""
         if output("git", "ls-tree", parent, "--", str(path)):
             previous = output("git", "show", f"{parent}:{path}")
@@ -134,13 +128,46 @@ def next_version(component, release_date, history):
     return f"{year}.{month}.{sequence + 1}"
 
 
-def parse_fragment(path, content):
+def load_changelogs(value):
+    try:
+        components = json.loads(value)
+    except json.JSONDecodeError as error:
+        raise SystemExit(f"Invalid components input: {error}") from None
+    if not isinstance(components, dict) or not components:
+        raise SystemExit("The components input must be a non-empty JSON object.")
+
+    changelogs = {}
+    root = Path.cwd()
+    seen = set()
+    for component, filename in components.items():
+        if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", component):
+            raise SystemExit(f"Invalid component tag prefix: {component}")
+        if not isinstance(filename, str):
+            raise SystemExit(f"{component}: expected a changelog path.")
+        path = Path(filename)
+        if (
+            path.is_absolute()
+            or ".." in path.parts
+            or ".git" in path.parts
+            or FRAGMENTS in path.parents
+            or path.suffix != ".md"
+            or not path.resolve().is_relative_to(root)
+            or path.resolve() in seen
+        ):
+            raise SystemExit(f"{component}: expected a unique repository-relative Markdown path.")
+        seen.add(path.resolve())
+        changelogs[component] = path
+
+    return changelogs
+
+
+def parse_fragment(path, content, changelogs):
     header, _, body = content.partition("\n")
     prefix, _, names = header.partition(":")
     components = set(names.split())
     if prefix != "Components" or not components or not body.strip():
         raise SystemExit(f"{path}: expected 'Components: <names>' and release notes.")
-    if unknown := components - CHANGELOGS.keys():
+    if unknown := components - changelogs.keys():
         raise SystemExit(f"{path}: unknown components: {', '.join(sorted(unknown))}")
     return components, body.strip()
 
