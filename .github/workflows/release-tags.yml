@@ -1,0 +1,121 @@
+name: Release tags
+
+on:
+  workflow_call:
+    inputs:
+      components:
+        description: JSON object mapping component tag prefixes to changelog paths
+        required: true
+        type: string
+      release-branch:
+        description: Branch that receives the release PR
+        type: string
+        default: main
+
+env:
+  RELEASE_COMPONENTS: ${{ inputs.components }}
+  RELEASE_BRANCH: ${{ inputs.release-branch }}
+
+jobs:
+  prepare:
+    if: >-
+      (github.event_name == 'push' && github.ref_name == inputs.release-branch) ||
+      github.event_name == 'schedule'
+    permissions:
+      contents: write
+      pull-requests: write
+    concurrency:
+      group: prepare-release
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.release-branch }}
+          fetch-tags: true
+          path: project
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: release-workflow
+          persist-credentials: false
+
+      - name: Create or refresh release PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: project
+        run: |
+          set -euo pipefail
+          branch=automation/release
+          ref="refs/heads/$branch"
+          open_pr=$(gh pr list --base "$RELEASE_BRANCH" --head "$branch" --json number --jq '.[].number')
+          if [[ $GITHUB_EVENT_NAME == schedule && -z $open_pr ]]; then
+            exit 0
+          fi
+
+          remote_branch=$(git ls-remote --heads origin "$ref")
+          expected_head=${remote_branch%%$'\t'*}
+
+          python3 ../release-workflow/.github/scripts/release.py prepare
+          if [[ -z $(git status --porcelain) ]]; then
+            exit 0
+          fi
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add --all
+          git commit -m 'chore: prepare component releases'
+
+          # Use a fresh release snapshot if the base branch advanced.
+          base=$(git ls-remote --heads origin "refs/heads/$RELEASE_BRANCH")
+          if [[ ${base%%$'\t'*} != "$(git rev-parse HEAD^)" ]]; then
+            echo "$RELEASE_BRANCH advanced during release preparation. Its push will queue a fresh run."
+            exit 0
+          fi
+
+          if [[ -n $expected_head ]]; then
+            git fetch --no-tags --depth=2 origin "$ref"
+            if [[ "$(git rev-parse FETCH_HEAD^)" == "$(git rev-parse HEAD^)" ]] \
+              && git diff --quiet FETCH_HEAD HEAD; then
+              echo "The release branch is already current."
+            else
+              git push --force-with-lease="$ref:$expected_head" origin "HEAD:$ref"
+            fi
+          else
+            git push --force-with-lease="$ref:" origin "HEAD:$ref"
+          fi
+          if [[ $GITHUB_EVENT_NAME == push && -z $open_pr ]]; then
+            gh pr create --base "$RELEASE_BRANCH" --head "$branch" \
+              --title 'chore: release components' \
+              --body $'- Publish the component versions listed in the changelogs.'
+          fi
+
+  publish:
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.pull_request.base.ref == inputs.release-branch &&
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.ref == 'automation/release' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          path: project
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: release-workflow
+          persist-credentials: false
+
+      - name: Tag released components
+        working-directory: project
+        run: python3 ../release-workflow/.github/scripts/release.py publish

@@ -20,9 +20,9 @@ See [Versioning](../README.md#versioning) for the release procedure.
 
 ## Reuse in another repository
 
-Use [this repository's release workflow](../.github/workflows/release.yml) as the
+Use [this repository's release workflow](../.github/workflows/internal-release-tags.yml) as the
 caller example. Replace the local `uses` path with
-`4mbl/actions/.github/workflows/internal-release-tags.yml@<sha>` and supply your
+`4mbl/actions/.github/workflows/release-tags.yml@<sha>` and supply your
 own `components` mapping from tag prefixes to Markdown changelog paths. If your
 release branch differs from `main`, set the workflow's `release-branch` input
 and match it in the caller's branch filters.
