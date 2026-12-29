@@ -5,22 +5,23 @@ on:
     types: [closed]
     branches: [main]
     paths:
-      - '.releases/**/*.md'
+      - '.changelog-fragments/*.md'
 
 permissions:
   contents: write
-  pull-requests: read
 
 jobs:
   release:
-    if: github.event.pull_request.merged == true
+    if: >-
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.ref == 'automation/release' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           ref: ${{ github.event.pull_request.merge_commit_sha }}
 
       - name: Tag released components
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/release.py publish

@@ -10,7 +10,10 @@ Components: ci-node-pnpm ci-bun-bun
 Describe the behavior change and any migration steps.
 ```
 
-Component names match the tag prefixes. Pending fragments are collected into
-bullets in the per-component release notes in the automatically updated release
-PR. See
-[Versioning](../README.md#versioning) for the release procedure.
+Component names match the tag prefixes. The release PR turns fragments into
+bullets in the component changelogs. Reusable workflow changelogs live under
+`changelogs/`, and composite action changelogs live beside their `action.yml`.
+When the release PR merges, CI uses the deleted fragments to identify the
+components and the new changelog headings to determine the tags.
+
+See [Versioning](../README.md#versioning) for the release procedure.
