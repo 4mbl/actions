@@ -10,6 +10,7 @@ import re
 import subprocess
 
 FRAGMENTS = Path(".changelog-fragments")
+FRONT_MATTER = re.compile(r"\A---[ \t]*\n.*?^(?:---|\.\.\.)[ \t]*(?:\n|\Z)", re.MULTILINE | re.DOTALL)
 VERSION = r"[0-9]{2}\.(?:[1-9]|1[0-2])\.(?:0|[1-9][0-9]*)"
 RELEASE_HEADING = re.compile(rf"^## v({VERSION})$", re.MULTILINE)
 
@@ -55,12 +56,12 @@ def prepare(changelogs):
     ]
     for component, entries in sorted(notes.items()):
         path = changelogs[component]
-        title, _, history = read_changelog(path).partition("\n")
+        header, history = changelog_sections(read_changelog(path), component)
         version = next_version(component, release_date, history)
         changes = "\n\n".join(entries)
         release = f"## v{version}\n\n{changes}"
         releases.append(f"## {component}/v{version}\n\n{changes}")
-        sections = [title or f"# `{component}` changelog", release]
+        sections = [*header, release]
         if history := history.strip():
             sections.append(history)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -233,6 +234,19 @@ def parse_fragment(path, content, changelogs):
     if unknown := components - changelogs.keys():
         raise SystemExit(f"{path}: unknown components: {', '.join(sorted(unknown))}")
     return components, body.strip()
+
+
+def changelog_sections(content, component):
+    header = []
+    if front_matter := FRONT_MATTER.match(content):
+        header.append(front_matter[0].rstrip("\n"))
+        content = content[front_matter.end():].lstrip("\n")
+
+    title, _, history = content.partition("\n")
+    if title.startswith("# "):
+        return [*header, title], history
+
+    return [*header, f"# `{component}` changelog"], content
 
 
 def read_changelog(path):
