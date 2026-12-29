@@ -76,7 +76,8 @@ runs:
           git push --force-with-lease="$ref:" origin "HEAD:$ref"
         fi
         if [[ -n $open_pr ]]; then
-          gh pr edit "$open_pr" --body-file "$body_file"
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$open_pr" \
+            -F "body=@$body_file" --silent
         elif [[ $GITHUB_EVENT_NAME == push ]]; then
           gh pr create --base "$RELEASE_BRANCH" --head "$branch" \
             --title 'chore: release components' \
