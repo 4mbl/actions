@@ -89,21 +89,27 @@ def publish(changelogs):
     repository = os.environ["GITHUB_REPOSITORY"]
     commits = output("git", "rev-list", "--first-parent", "--reverse", f"{event['before']}..{target}")
     for commit in commits.splitlines():
-        parent = f"{commit}^"
-        deleted = output(
-            "git", "diff", "--no-renames", "--diff-filter=D", "--name-only", "-z",
-            parent, commit, "--", str(FRAGMENTS),
-        )
-        fragments = [
-            path for path in map(Path, filter(None, deleted.split("\0")))
-            if path.parent == FRAGMENTS and path.suffix == ".md" and path.name != "README.md"
-        ]
-        if not fragments:
+        fragments = deleted_fragments(commit)
+        if not fragments and not output(
+            "git", "diff", "--name-only", f"{commit}^", commit, "--",
+            *(str(path) for path in changelogs.values()),
+        ):
             continue
 
         reviewed = reviewed_release_head(repository, branch, commit)
         if reviewed:
             publish_release(changelogs, commit, reviewed, fragments)
+
+
+def deleted_fragments(commit):
+    deleted = output(
+        "git", "diff", "--no-renames", "--diff-filter=D", "--name-only", "-z",
+        f"{commit}^", commit, "--", str(FRAGMENTS),
+    )
+    return {
+        path for path in map(Path, filter(None, deleted.split("\0")))
+        if path.parent == FRAGMENTS and path.suffix == ".md" and path.name != "README.md"
+    }
 
 
 def reviewed_release_head(repository, branch, commit):
@@ -130,22 +136,26 @@ def reviewed_release_head(repository, branch, commit):
 def publish_release(changelogs, target, reviewed, fragments):
     reviewed_tree = f"{reviewed}^{{tree}}"
     available = subprocess.run(
-        ["git", "rev-parse", "--verify", "--quiet", reviewed_tree],
+        ["git", "rev-parse", "--verify", "--quiet", f"{reviewed}^"],
         stdout=subprocess.DEVNULL,
     )
     if available.returncode != 0:
-        subprocess.run(["git", "fetch", "--no-tags", "--depth=1", "origin", reviewed], check=True)
+        subprocess.run(["git", "fetch", "--no-tags", "--depth=2", "origin", reviewed], check=True)
 
-    if output("git", "rev-parse", f"{target}^{{tree}}") != output("git", "rev-parse", reviewed_tree):
+    if (
+        not fragments
+        or fragments != deleted_fragments(reviewed)
+        or output("git", "rev-parse", f"{target}^{{tree}}") != output("git", "rev-parse", reviewed_tree)
+    ):
         raise SystemExit(
-            "The merged files differ from the reviewed release PR. "
+            "The merged files or deleted fragments differ from the reviewed release PR. "
             "Revert the release PR on the release branch to restore its fragments, "
             "then merge the newly generated release PR."
         )
 
     parent = f"{target}^"
     components = set()
-    for path in fragments:
+    for path in sorted(fragments):
         content = output("git", "show", f"{parent}:{path}")
         affected, _ = parse_fragment(path, content, changelogs)
         components.update(affected)

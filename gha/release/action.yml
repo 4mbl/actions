@@ -44,7 +44,18 @@ runs:
 
         body_file=$(mktemp)
         python3 "$GITHUB_ACTION_PATH/release.py" prepare --pr-body-file "$body_file"
-        if [[ -z $(git status --porcelain) ]]; then
+
+        # Use a fresh release snapshot if the base branch advanced.
+        base=$(git ls-remote --heads origin "refs/heads/$RELEASE_BRANCH")
+        if [[ ${base%%$'\t'*} != "$(git rev-parse HEAD)" ]]; then
+          echo "$RELEASE_BRANCH advanced during release preparation. Its push will queue a fresh run."
+          exit 0
+        fi
+
+        if [[ ! -s $body_file ]]; then
+          if [[ -n $open_pr ]]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$open_pr" -f state=closed --silent
+          fi
           exit 0
         fi
 
@@ -52,13 +63,6 @@ runs:
         git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
         git add --all
         git commit -m 'chore: prepare component releases'
-
-        # Use a fresh release snapshot if the base branch advanced.
-        base=$(git ls-remote --heads origin "refs/heads/$RELEASE_BRANCH")
-        if [[ ${base%%$'\t'*} != "$(git rev-parse HEAD^)" ]]; then
-          echo "$RELEASE_BRANCH advanced during release preparation. Its push will queue a fresh run."
-          exit 0
-        fi
 
         if [[ -n $expected_head ]]; then
           git fetch --no-tags --depth=2 origin "$ref"
