@@ -127,6 +127,50 @@ jobs:
 
 The underlying action is [`changeset/pr-comment`](#changesetpr-comment).
 
+### `release-tags`
+
+Automatically opens and refreshes a release PR for repositories that publish
+GitHub Actions or reusable workflows. Merge the release PR to publish
+calendar-versioned tags for the affected components.
+
+```yaml
+# .github/workflows/release.yml
+
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: '17 0 1 * *'
+  pull_request_target:
+    types: [closed]
+    branches:
+      - main
+    paths:
+      - '.changelog-fragments/*.md'
+
+jobs:
+  release:
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: 4mbl/actions/.github/workflows/release-tags.yml@<sha>
+    with:
+      components: '{"my-action": "my-action/CHANGELOG.md", "ci": "changelogs/ci.md"}'
+```
+
+The `components` input maps tag prefixes to Markdown changelog paths.
+Add a [changelog fragment](.changelog-fragments/README.md) for each PR with
+changes to release, using those prefixes in its `Components:` line.
+The monthly schedule refreshes an open release PR when the UTC month changes.
+
+If you release from a branch other than `main`, set the `release-branch` input
+and update both branch filters. Enable **Allow GitHub Actions to create and
+approve pull requests** in the calling repository so the workflow can open the
+release PR.
+
 ## Actions
 
 ### `changeset/pr-comment`
