@@ -32,7 +32,9 @@ runs:
 
         branch=automation/release
         ref="refs/heads/$branch"
-        open_pr=$(gh pr list --base "$RELEASE_BRANCH" --head "$branch" --json number --jq '.[].number')
+        open_pr=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+          -f state=open -f base="$RELEASE_BRANCH" -f head="$GITHUB_REPOSITORY_OWNER:$branch" \
+          --jq '.[] | select(.head.repo.full_name == env.GITHUB_REPOSITORY) | .number')
         if [[ $GITHUB_EVENT_NAME == schedule && -z $open_pr ]]; then
           exit 0
         fi
