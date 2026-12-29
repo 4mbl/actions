@@ -4,30 +4,22 @@ on:
   push:
     branches:
       - main
-    paths:
-      - .github/workflows/internal-release-tags.yml
-      - .github/scripts/release-tags.sh
-      - .github/workflows/ci-node-pnpm.yaml
-      - .github/workflows/ci-bun-bun.yml
-      - .github/workflows/ci-python-uv.yml
-      - .github/workflows/changeset-comment.yml
-      - changeset/pr-comment/**
-
-permissions:
-  contents: write
-
-concurrency:
-  group: release-tags
-  cancel-in-progress: false
+  schedule:
+    - cron: '17 0 1 * *'
 
 jobs:
   release:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Tag changed components
-        shell: bash
-        run: bash .github/scripts/release-tags.sh
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/release-tags.yml
+    with:
+      components: |
+        {
+          "changeset-comment": "changelogs/changeset-comment.md",
+          "changeset-pr-comment": "changeset/pr-comment/CHANGELOG.md",
+          "ci-bun-bun": "changelogs/ci-bun-bun.md",
+          "ci-node-pnpm": "changelogs/ci-node-pnpm.md",
+          "ci-python-uv": "changelogs/ci-python-uv.md",
+          "release-tags": "changelogs/release-tags.md"
+        }

@@ -28,15 +28,19 @@ Reusable GitHub Actions.
 
 ## Versioning
 
-Each reusable workflow and action has its own version tags. Workflow component prefixes match their filenames. Actions use their directory paths with `/` replaced by `-`, so `changeset/pr-comment/action.yml` uses `changeset-pr-comment`. New tags are only created when the related workflow or action is changed.
+Each reusable workflow and action has its own version tags. Workflow component prefixes match their filenames. Actions use their directory paths with `/` replaced by `-`, so `changeset/pr-comment/action.yml` uses `changeset-pr-comment`.
 
-Tags use `<component>/vYY.M.N` format: a two-digit year, an unpadded month, and a release number that starts at `0` each month. For example:
+Tags use `<component>/vYY.M.N` format: a two-digit year, an unpadded UTC month, and a release number that starts at `0` each month for each component. Components can skip months with no releases. For example:
 
 - `ci-node-pnpm/v26.9.0` - first September release
 - `ci-node-pnpm/v26.9.1` - second September release
 - `ci-node-pnpm/v26.10.0` - first October release
 
-Breaking changes may occur in any release. When possible, changes that require consumers to update their workflows or actions are introduced in the first release of the following year.
+Breaking changes can ship in any release. When possible, we save changes that require consumer updates for the first release of the following year.
+
+Add a [changelog fragment](.changelog-fragments/README.md) to each PR with changes to release.
+GitHub Actions collects pending fragments on `main` into a release PR.
+Merge that PR to publish the component tags.
 
 ## Workflows
 
@@ -122,6 +126,45 @@ jobs:
 ```
 
 The underlying action is [`changeset/pr-comment`](#changesetpr-comment).
+
+### `release-tags`
+
+Automatically opens and refreshes a release PR for repositories that publish
+GitHub Actions or reusable workflows. Merge the release PR to publish
+calendar-versioned tags for the affected components.
+
+```yaml
+# .github/workflows/release.yml
+
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: '17 0 1 * *'
+
+jobs:
+  release:
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: 4mbl/actions/.github/workflows/release-tags.yml@<sha>
+    with:
+      components: '{"my-action": "my-action/CHANGELOG.md", "ci": "changelogs/ci.md"}'
+```
+
+Use one release pipeline per repository. The `components` input maps tag
+prefixes to Markdown changelog paths.
+Add a [changelog fragment](.changelog-fragments/README.md) for each PR with
+changes to release, using those prefixes in its `Components:` line.
+The monthly schedule refreshes an open release PR when the UTC month changes.
+
+If you release from a branch other than `main`, set the `release-branch` input
+and update the push branch filter. Enable **Allow GitHub Actions to create and
+approve pull requests** in the calling repository so the workflow can open the
+release PR.
 
 ## Actions
 

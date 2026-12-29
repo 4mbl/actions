@@ -1,0 +1,63 @@
+name: Release tags
+
+on:
+  workflow_call:
+    inputs:
+      components:
+        description: JSON object mapping component tag prefixes to changelog paths
+        required: true
+        type: string
+      release-branch:
+        description: Branch that receives the release PR
+        type: string
+        default: main
+
+jobs:
+  prepare:
+    if: >-
+      (github.event_name == 'push' && github.ref_name == inputs.release-branch) ||
+      github.event_name == 'schedule'
+    permissions:
+      contents: write
+      pull-requests: write
+    concurrency:
+      group: prepare-release
+      queue: max
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.release-branch }}
+          fetch-tags: true
+
+      - name: Create or refresh release PR
+        uses: $/gha/release
+        with:
+          operation: prepare
+          components: ${{ inputs.components }}
+          release-branch: ${{ inputs.release-branch }}
+
+  publish:
+    if: >-
+      github.event_name == 'push' &&
+      github.ref_name == inputs.release-branch &&
+      !github.event.created &&
+      !github.event.deleted &&
+      !github.event.forced
+    permissions:
+      contents: write
+      pull-requests: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+
+      - name: Tag released components
+        uses: $/gha/release
+        with:
+          operation: publish
+          components: ${{ inputs.components }}
+          release-branch: ${{ inputs.release-branch }}
