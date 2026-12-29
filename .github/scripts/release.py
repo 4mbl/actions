@@ -51,7 +51,7 @@ def prepare(changelogs):
         title, _, history = read_changelog(path).partition("\n")
         version = next_version(component, release_date, history)
         release = f"## v{version}\n\n" + "\n\n".join(entries)
-        sections = [title, release]
+        sections = [title or f"# `{component}` changelog", release]
         if history := history.strip():
             sections.append(history)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -175,7 +175,7 @@ def parse_fragment(path, content, changelogs):
 def read_changelog(path):
     if path.exists():
         return path.read_text(encoding="utf-8")
-    return "# Changelog"
+    return ""
 
 
 
