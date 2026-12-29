@@ -36,15 +36,15 @@ def main():
 
 
 def prepare():
-    changesets = sorted(
-        path for path in Path(".changeset").glob("*.md") if path.name != "README.md"
+    fragments = sorted(
+        path for path in Path(".changelog-fragments").glob("*.md") if path.name != "README.md"
     )
-    if not changesets:
-        print("No pending changesets.")
+    if not fragments:
+        print("No pending fragments.")
         return
 
     notes = {}
-    for path in changesets:
+    for path in fragments:
         header, _, body = path.read_text(encoding="utf-8").partition("\n")
         prefix, _, names = header.partition(":")
         components = set(names.split())
@@ -67,7 +67,7 @@ def prepare():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
         print(path)
-    for path in changesets:
+    for path in fragments:
         path.unlink()
 
 

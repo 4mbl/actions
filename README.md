@@ -38,8 +38,8 @@ Tags use `<component>/vYY.M.N` format: a two-digit year, an unpadded UTC month, 
 
 Breaking changes can ship in any release. When possible, we save changes that require consumer updates for the first release of the following year.
 
-Add a [changeset](.changeset/README.md) to each PR with changes to release.
-GitHub Actions collects pending changesets on `main` into a release PR.
+Add a [changelog fragment](.changelog-fragments/README.md) to each PR with changes to release.
+GitHub Actions collects pending fragments on `main` into a release PR.
 Merge that PR to publish the component tags.
 
 ## Workflows
