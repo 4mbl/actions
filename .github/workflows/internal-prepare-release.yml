@@ -30,6 +30,11 @@ jobs:
           set -euo pipefail
           branch=automation/release
           ref="refs/heads/$branch"
+          open_pr=$(gh pr list --base main --head "$branch" --json number --jq '.[].number')
+          if [[ $GITHUB_EVENT_NAME == schedule && -z $open_pr ]]; then
+            exit 0
+          fi
+
           remote_branch=$(git ls-remote --heads origin "$ref")
           expected_head=${remote_branch%%$'\t'*}
 
@@ -61,7 +66,7 @@ jobs:
           else
             git push --force-with-lease="$ref:" origin "HEAD:$ref"
           fi
-          if [[ -z $(gh pr list --base main --head "$branch" --json number --jq '.[].number') ]]; then
+          if [[ $GITHUB_EVENT_NAME == push && -z $open_pr ]]; then
             gh pr create --base main --head "$branch" \
               --title 'chore: release components' \
               --body $'- Publish the component versions listed in the added release notes.'
