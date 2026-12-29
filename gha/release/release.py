@@ -134,9 +134,11 @@ def reviewed_release_head(repository, branch, commit):
 
 
 def publish_release(changelogs, target, reviewed, fragments):
+    parent = f"{target}^"
+    reviewed_parent = f"{reviewed}^"
     reviewed_tree = f"{reviewed}^{{tree}}"
     available = subprocess.run(
-        ["git", "rev-parse", "--verify", "--quiet", f"{reviewed}^"],
+        ["git", "rev-parse", "--verify", "--quiet", reviewed_parent],
         stdout=subprocess.DEVNULL,
     )
     if available.returncode != 0:
@@ -145,6 +147,10 @@ def publish_release(changelogs, target, reviewed, fragments):
     if (
         not fragments
         or fragments != deleted_fragments(reviewed)
+        or output(
+            "git", "--literal-pathspecs", "diff", "--name-only", reviewed_parent, parent,
+            "--", *sorted(map(str, fragments)),
+        )
         or output("git", "rev-parse", f"{target}^{{tree}}") != output("git", "rev-parse", reviewed_tree)
     ):
         raise SystemExit(
@@ -153,7 +159,6 @@ def publish_release(changelogs, target, reviewed, fragments):
             "then merge the newly generated release PR."
         )
 
-    parent = f"{target}^"
     components = set()
     for path in sorted(fragments):
         content = output("git", "show", f"{parent}:{path}")

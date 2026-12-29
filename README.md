@@ -155,7 +155,8 @@ jobs:
       components: '{"my-action": "my-action/CHANGELOG.md", "ci": "changelogs/ci.md"}'
 ```
 
-The `components` input maps tag prefixes to Markdown changelog paths.
+Use one release pipeline per repository. The `components` input maps tag
+prefixes to Markdown changelog paths.
 Add a [changelog fragment](.changelog-fragments/README.md) for each PR with
 changes to release, using those prefixes in its `Components:` line.
 The monthly schedule refreshes an open release PR when the UTC month changes.
