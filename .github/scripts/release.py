@@ -52,8 +52,11 @@ def prepare():
             raise SystemExit(f"{path}: expected 'Components: <names>' and release notes.")
         if unknown := components - COMPONENTS:
             raise SystemExit(f"{path}: unknown components: {', '.join(sorted(unknown))}")
+        first, *continuation = body.strip().splitlines()
+        indented = [f"  {line}" if line else "" for line in continuation]
+        entry = "\n".join([f"- {first}", *indented])
         for component in components:
-            notes.setdefault(component, []).append(body.strip())
+            notes.setdefault(component, []).append(entry)
 
     release_date = datetime.now(timezone.utc).date()
     releases = {}

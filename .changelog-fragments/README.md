@@ -7,9 +7,10 @@ first line, separated by spaces. For example:
 ```markdown
 Components: ci-node-pnpm ci-bun-bun
 
-- Describe the behavior change and any migration steps.
+Describe the behavior change and any migration steps.
 ```
 
 Component names match the tag prefixes. Pending fragments are collected into
-per-component release notes in the automatically updated release PR. See
+bullets in the per-component release notes in the automatically updated release
+PR. See
 [Versioning](../README.md#versioning) for the release procedure.
