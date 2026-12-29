@@ -28,15 +28,29 @@ Reusable GitHub Actions.
 
 ## Versioning
 
-Each reusable workflow and action has its own version tags. Workflow component prefixes match their filenames. Actions use their directory paths with `/` replaced by `-`, so `changeset/pr-comment/action.yml` uses `changeset-pr-comment`. New tags are only created when the related workflow or action is changed.
+Each reusable workflow and action has its own `<component>/vYY.M.N` tags.
+Workflow component prefixes match their filenames without the extension.
+Action prefixes use their directory paths with `/` replaced by `-`, so
+`changeset/pr-comment/action.yml` uses `changeset-pr-comment`.
 
-Tags use `<component>/vYY.M.N` format: a two-digit year, an unpadded month, and a release number that starts at `0` each month. For example:
+Add a [changeset](.changeset/README.md) to each PR with changes to release.
+When changesets land on `main`, GitHub Actions opens or updates the release
+PR with the pending changesets and per-component notes under
+`.releases/<component>/`. Merge that PR when the batch is ready. The release
+workflow publishes the component tags at the PR's merge commit. If tagging
+fails, rerun the release workflow from GitHub Actions.
 
-- `ci-node-pnpm/v26.9.0` - first September release
-- `ci-node-pnpm/v26.9.1` - second September release
-- `ci-node-pnpm/v26.10.0` - first October release
+Versions follow the UTC calendar independently for each component. `YY` is
+the two-digit year, `M` is the unpadded month, and `N` starts at `0` each
+month. For example, a component's first January 2027 release is `27.1.0`,
+the next January release is `27.1.1`, and the first February release is
+`27.2.0`.
 
-Breaking changes may occur in any release. When possible, changes that require consumers to update their workflows or actions are introduced in the first release of the following year.
+The release PR refreshes on pushes to `main` and at the start of each UTC
+month. Merging publishes the versions shown in the PR.
+
+Automatic preparation uses the repository's **Allow GitHub Actions to create
+and approve pull requests** setting.
 
 ## Workflows
 
