@@ -20,5 +20,6 @@ jobs:
           "changeset-pr-comment": "changeset/pr-comment/CHANGELOG.md",
           "ci-bun-bun": "changelogs/ci-bun-bun.md",
           "ci-node-pnpm": "changelogs/ci-node-pnpm.md",
-          "ci-python-uv": "changelogs/ci-python-uv.md"
+          "ci-python-uv": "changelogs/ci-python-uv.md",
+          "release-tags": "changelogs/release-tags.md"
         }
