@@ -44,6 +44,14 @@ Merge that PR to publish the component tags.
 
 ## Workflows
 
+Start with `os: ubuntu-slim` for short CI jobs in private repositories. The
+Node.js, Bun, and Python CI workflows accept this input and use `ubuntu-latest`
+when it is omitted. Choose `ubuntu-latest` if your job needs more CPU or memory,
+tools absent from the slim image, or more than 15 minutes.
+
+See [GitHub-hosted runner limits](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+and [runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing).
+
 ### `ci-node-pnpm`
 
 ```yaml
@@ -61,6 +69,8 @@ jobs:
   ci:
     name: Node.js
     uses: 4mbl/actions/.github/workflows/ci-node-pnpm.yaml@<sha> # ci-node-pnpm/v<version>
+    with:
+      os: ubuntu-slim
 ```
 
 Additionally, set the runtime and package manager versions in `devEngines` in `package.json`.
@@ -103,6 +113,7 @@ jobs:
   ci:
     uses: 4mbl/actions/.github/workflows/ci-python-uv.yml@<sha> # ci-python-uv/v<version>
     with:
+      os: ubuntu-slim
       python-versions: '["3.13", "3.14"]'
       wheel-imports: my_package
 ```
